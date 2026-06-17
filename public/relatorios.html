@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estatísticas — BiblioCampusUECE</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body class="with-sidebar">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <a href="index.html" class="sidebar-brand">BiblioCampus<em>UECE</em></a>
+      <p class="sidebar-caption">Painel administrativo</p>
+    </div>
+    <p class="sidebar-label">Menu</p>
+    <nav class="sidebar-nav">
+      <a href="livros.html" data-page="livros">Acervo</a>
+      <a href="categorias.html" data-page="categorias">Categorias</a>
+      <a href="usuarios.html" data-page="usuarios">Leitores</a>
+      <a href="emprestimos.html" data-page="emprestimos">Empréstimos</a>
+      <a href="relatorios.html" data-page="relatorios" class="active">Estatísticas</a>
+    </nav>
+    <div class="sidebar-foot"><a href="index.html">← Página inicial</a></div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="content-header">
+      <span class="page-kicker">Relatórios</span>
+      <h1 class="page-title">Indicadores da biblioteca</h1>
+    </header>
+
+    <div class="content-main">
+      <div id="alert" class="alert hidden"></div>
+
+      <section class="content-block">
+        <div class="tabs">
+          <button class="tab active" data-tab="join" onclick="showTab('join')">Empréstimos detalhados</button>
+          <button class="tab" data-tab="group" onclick="showTab('group')">Por situação</button>
+          <button class="tab" data-tab="having" onclick="showTab('having')">Categorias do acervo</button>
+        </div>
+
+        <div id="panel-join" class="tab-panel table-wrap" style="border-top:none">
+          <table class="data-table">
+            <thead><tr><th>Leitor</th><th>Obra</th><th>Categoria</th><th>Data</th><th>Situação</th></tr></thead>
+            <tbody id="tb-join"></tbody>
+          </table>
+        </div>
+
+        <div id="panel-group" class="tab-panel table-wrap hidden" style="border-top:none">
+          <table class="data-table">
+            <thead><tr><th>Situação</th><th>Quantidade</th></tr></thead>
+            <tbody id="tb-group"></tbody>
+          </table>
+        </div>
+
+        <div id="panel-having" class="tab-panel table-wrap hidden" style="border-top:none">
+          <table class="data-table">
+            <thead><tr><th>Categoria</th><th>Obras</th></tr></thead>
+            <tbody id="tb-having"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script>
+    setActiveNav("relatorios");
+
+    function showTab(name) {
+      ["join", "group", "having"].forEach((t) => {
+        document.getElementById("panel-" + t).classList.toggle("hidden", t !== name);
+        document.querySelector(`.tab[data-tab="${t}"]`).classList.toggle("active", t === name);
+      });
+    }
+
+    async function carregar() {
+      const [join, group, having] = await Promise.all([
+        api("/relatorios/emprestimos-detalhados"),
+        api("/relatorios/por-status"),
+        api("/relatorios/categorias-populares"),
+      ]);
+      document.getElementById("tb-join").innerHTML = join.map((r) => `
+        <tr><td>${r.nome_usuario}</td><td>${r.titulo_livro}</td><td>${r.categoria}</td>
+        <td>${r.data_emprestimo.split("-").reverse().join("/")}</td><td>${statusBadge(r.status)}</td></tr>`).join("");
+      document.getElementById("tb-group").innerHTML = group.map((r) => `
+        <tr><td>${statusBadge(r.status)}</td><td>${r.total}</td></tr>`).join("");
+      document.getElementById("tb-having").innerHTML = having.length
+        ? having.map((r) => `<tr><td>${r.categoria}</td><td>${r.qtd_livros}</td></tr>`).join("")
+        : "<tr><td colspan='2'>Nenhuma categoria com mais de uma obra.</td></tr>";
+    }
+
+    carregar().catch((e) => showAlert("alert", e.message));
+  </script>
+</body>
+</html>

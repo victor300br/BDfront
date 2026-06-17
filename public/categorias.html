@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Categorias — BiblioCampusUECE</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body class="with-sidebar">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <a href="index.html" class="sidebar-brand">BiblioCampus<em>UECE</em></a>
+      <p class="sidebar-caption">Painel administrativo</p>
+    </div>
+    <p class="sidebar-label">Menu</p>
+    <nav class="sidebar-nav">
+      <a href="livros.html" data-page="livros">Acervo</a>
+      <a href="categorias.html" data-page="categorias" class="active">Categorias</a>
+      <a href="usuarios.html" data-page="usuarios">Leitores</a>
+      <a href="emprestimos.html" data-page="emprestimos">Empréstimos</a>
+      <a href="relatorios.html" data-page="relatorios">Estatísticas</a>
+    </nav>
+    <div class="sidebar-foot"><a href="index.html">← Página inicial</a></div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="content-header">
+      <span class="page-kicker">Catalogação</span>
+      <h1 class="page-title">Categorias do acervo</h1>
+    </header>
+
+    <div class="content-main">
+      <div id="alert" class="alert hidden"></div>
+
+      <div class="content-split">
+        <section class="content-block">
+          <h3 id="form-title">Nova categoria</h3>
+          <form id="form-cat" onsubmit="salvar(event)">
+            <div class="form-grid" style="grid-template-columns:1fr">
+              <div><label for="nome">Nome</label><input id="nome" required maxlength="60" /></div>
+              <div><label for="descricao">Descrição</label><textarea id="descricao" required maxlength="255" rows="3"></textarea></div>
+              <div><label for="icone">Ícone (opcional)</label><input id="icone" maxlength="60" placeholder="Ex.: book, globe" /></div>
+              <div><label for="palavras_chave">Palavras-chave (opcional)</label><input id="palavras_chave" maxlength="255" /></div>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">Salvar</button>
+              <button type="button" class="btn btn-outline" onclick="novo()">Limpar</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="content-block">
+          <h3>Categorias cadastradas</h3>
+          <div id="detalhe" class="detail-box hidden"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>#</th><th>Nome</th><th>Descrição</th><th></th></tr></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script>
+    setActiveNav("categorias");
+    let editId = null;
+
+    async function carregar() {
+      const rows = await api("/categorias");
+      document.getElementById("tbody").innerHTML = rows.map((r) => `
+        <tr>
+          <td>${r.id_categoria}</td>
+          <td>${r.nome}</td>
+          <td>${r.descricao}</td>
+          <td>
+            <button class="btn btn-sm btn-outline" onclick="ver(${r.id_categoria})">Ver</button>
+            <button class="btn btn-sm btn-primary" onclick="editar(${r.id_categoria})">Editar</button>
+            <button class="btn btn-sm btn-danger" onclick="remover(${r.id_categoria})">Excluir</button>
+          </td>
+        </tr>`).join("");
+    }
+
+    async function ver(id) {
+      const r = await api(`/categorias/${id}`);
+      const el = document.getElementById("detalhe");
+      el.textContent = `${r.nome} — ${r.descricao}${r.palavras_chave ? " · " + r.palavras_chave : ""}`;
+      el.classList.remove("hidden");
+    }
+
+    async function editar(id) {
+      const r = await api(`/categorias/${id}`);
+      editId = id;
+      document.getElementById("form-title").textContent = "Editar categoria";
+      document.getElementById("nome").value = r.nome;
+      document.getElementById("descricao").value = r.descricao;
+      document.getElementById("icone").value = r.icone || "";
+      document.getElementById("palavras_chave").value = r.palavras_chave || "";
+    }
+
+    function novo() {
+      editId = null;
+      document.getElementById("form-title").textContent = "Nova categoria";
+      document.getElementById("form-cat").reset();
+      hideAlert("alert");
+      document.getElementById("detalhe").classList.add("hidden");
+    }
+
+    async function salvar(ev) {
+      ev.preventDefault();
+      hideAlert("alert");
+      const body = {
+        nome: document.getElementById("nome").value.trim(),
+        descricao: document.getElementById("descricao").value.trim(),
+        icone: document.getElementById("icone").value.trim() || null,
+        palavras_chave: document.getElementById("palavras_chave").value.trim() || null,
+      };
+      try {
+        if (editId) {
+          await api(`/categorias/${editId}`, { method: "PUT", body: JSON.stringify(body) });
+          showAlert("alert", "Categoria atualizada.", "success");
+        } else {
+          await api("/categorias", { method: "POST", body: JSON.stringify(body) });
+          showAlert("alert", "Categoria cadastrada.", "success");
+        }
+        novo();
+        await carregar();
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    async function remover(id) {
+      if (!confirm("Excluir esta categoria?")) return;
+      try {
+        await api(`/categorias/${id}`, { method: "DELETE" });
+        showAlert("alert", "Categoria excluída.", "success");
+        await carregar();
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    carregar().catch((e) => showAlert("alert", e.message));
+  </script>
+</body>
+</html>

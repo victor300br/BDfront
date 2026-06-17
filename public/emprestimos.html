@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Empréstimos — BiblioCampusUECE</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body class="with-sidebar">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <a href="index.html" class="sidebar-brand">BiblioCampus<em>UECE</em></a>
+      <p class="sidebar-caption">Painel administrativo</p>
+    </div>
+    <p class="sidebar-label">Menu</p>
+    <nav class="sidebar-nav">
+      <a href="livros.html" data-page="livros">Acervo</a>
+      <a href="categorias.html" data-page="categorias">Categorias</a>
+      <a href="usuarios.html" data-page="usuarios">Leitores</a>
+      <a href="emprestimos.html" data-page="emprestimos" class="active">Empréstimos</a>
+      <a href="relatorios.html" data-page="relatorios">Estatísticas</a>
+    </nav>
+    <div class="sidebar-foot"><a href="index.html">← Página inicial</a></div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="content-header">
+      <span class="page-kicker">Circulação</span>
+      <h1 class="page-title">Empréstimos e devoluções</h1>
+    </header>
+
+    <div class="content-main">
+      <div id="alert" class="alert hidden"></div>
+
+      <section class="content-block">
+        <h3>Novo empréstimo</h3>
+        <form id="form-emp" onsubmit="criar(event)">
+          <div class="form-grid">
+            <div><label for="id_usuario">Leitor</label><select id="id_usuario" required></select></div>
+            <div><label for="id_livro">Obra</label><select id="id_livro" required></select></div>
+            <div><label for="data_emprestimo">Data da retirada</label><input id="data_emprestimo" type="date" required /></div>
+            <div><label for="data_prev_devolucao">Devolução prevista</label><input id="data_prev_devolucao" type="date" required /></div>
+            <div><label for="observacao">Observações</label><input id="observacao" maxlength="255" /></div>
+          </div>
+          <div class="actions"><button type="submit" class="btn btn-primary">Registrar empréstimo</button></div>
+        </form>
+      </section>
+
+      <section class="content-block">
+        <h3>Em aberto</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Leitor</th><th>Obra</th><th>Retirada</th><th>Prazo</th><th>Situação</th><th></th></tr></thead>
+            <tbody id="tbody-ativos"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="content-block">
+        <h3>Histórico</h3>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Leitor</th><th>Obra</th><th>Período</th><th>Situação</th></tr></thead>
+            <tbody id="tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script>
+    setActiveNav("emprestimos");
+    document.getElementById("data_emprestimo").value = todayISO();
+
+    async function carregar() {
+      const rows = await api("/emprestimos");
+      document.getElementById("tbody").innerHTML = rows.map((r) => `
+        <tr>
+          <td>${r.nome_usuario}</td><td>${r.titulo_livro}</td>
+          <td>${formatDate(r.data_emprestimo)} — ${r.data_devolucao ? formatDate(r.data_devolucao) : formatDate(r.data_prev_devolucao)}</td>
+          <td>${statusBadge(r.status)}</td>
+        </tr>`).join("");
+
+      const ativos = rows.filter((r) => r.status === "EM_ANDAMENTO" || r.status === "ATRASADO");
+      document.getElementById("tbody-ativos").innerHTML = ativos.length ? ativos.map((r) => `
+        <tr>
+          <td>${r.nome_usuario}</td><td>${r.titulo_livro}</td>
+          <td>${formatDate(r.data_emprestimo)}</td><td>${formatDate(r.data_prev_devolucao)}</td>
+          <td>${statusBadge(r.status)}</td>
+          <td><button class="btn btn-sm btn-gold" onclick="devolver(${r.id_usuario},${r.id_livro},'${r.data_emprestimo}')">Devolver</button></td>
+        </tr>`).join("") : "<tr><td colspan='6'>Nenhum empréstimo em aberto.</td></tr>";
+    }
+
+    function formatDate(iso) {
+      if (!iso) return "—";
+      const [y, m, d] = iso.split("-");
+      return `${d}/${m}/${y}`;
+    }
+
+    async function criar(ev) {
+      ev.preventDefault();
+      hideAlert("alert");
+      const body = {
+        id_usuario: parseInt(document.getElementById("id_usuario").value),
+        id_livro: parseInt(document.getElementById("id_livro").value),
+        data_emprestimo: document.getElementById("data_emprestimo").value,
+        data_prev_devolucao: document.getElementById("data_prev_devolucao").value,
+        observacao: document.getElementById("observacao").value.trim() || null,
+      };
+      try {
+        await api("/emprestimos", { method: "POST", body: JSON.stringify(body) });
+        showAlert("alert", "Empréstimo registrado.", "success");
+        document.getElementById("form-emp").reset();
+        document.getElementById("data_emprestimo").value = todayISO();
+        await carregar();
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    async function devolver(u, l, d) {
+      if (!confirm("Confirmar devolução desta obra?")) return;
+      hideAlert("alert");
+      try {
+        await api("/emprestimos/devolver", {
+          method: "PATCH",
+          body: JSON.stringify({ id_usuario: u, id_livro: l, data_emprestimo: d }),
+        });
+        showAlert("alert", "Devolução registrada.", "success");
+        await carregar();
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    Promise.all([loadUsuarios("id_usuario"), loadLivrosSelect("id_livro")])
+      .then(() => carregar()).catch((e) => showAlert("alert", e.message));
+  </script>
+</body>
+</html>

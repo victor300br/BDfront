@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acervo — BiblioCampusUECE</title>
+  <link rel="stylesheet" href="assets/css/main.css" />
+</head>
+<body class="with-sidebar">
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <a href="index.html" class="sidebar-brand">BiblioCampus<em>UECE</em></a>
+      <p class="sidebar-caption">Painel administrativo</p>
+    </div>
+    <p class="sidebar-label">Menu</p>
+    <nav class="sidebar-nav">
+      <a href="livros.html" data-page="livros" class="active">Acervo</a>
+      <a href="categorias.html" data-page="categorias">Categorias</a>
+      <a href="usuarios.html" data-page="usuarios">Leitores</a>
+      <a href="emprestimos.html" data-page="emprestimos">Empréstimos</a>
+      <a href="relatorios.html" data-page="relatorios">Estatísticas</a>
+    </nav>
+    <div class="sidebar-foot"><a href="index.html">← Página inicial</a></div>
+  </aside>
+
+  <div class="app-shell">
+    <header class="content-header">
+      <span class="page-kicker">Acervo</span>
+      <h1 class="page-title">Catálogo de obras</h1>
+    </header>
+
+    <div class="content-main">
+      <div id="alert" class="alert hidden"></div>
+
+      <div class="content-split">
+        <section class="content-block">
+          <h3 id="form-title">Cadastrar obra</h3>
+          <form id="form-livro" onsubmit="salvar(event)">
+            <div class="form-grid" style="grid-template-columns:1fr">
+              <div><label for="titulo">Título</label><input id="titulo" required /></div>
+              <div><label for="id_categoria">Categoria</label><select id="id_categoria" required></select></div>
+              <div><label for="ano_publicacao">Ano</label><input id="ano_publicacao" type="number" min="1000" max="2100" /></div>
+              <div><label for="resumo">Resumo</label><textarea id="resumo" rows="4"></textarea></div>
+            </div>
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">Salvar</button>
+              <button type="button" class="btn btn-outline" onclick="novo()">Limpar</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="content-block">
+          <h3>Obras no catálogo</h3>
+          <div class="table-toolbar">
+            <div class="field">
+              <label for="busca">Buscar por título</label>
+              <input id="busca" type="text" placeholder="Ex.: Dom, História..." />
+            </div>
+            <button class="btn btn-primary" onclick="buscar()">Buscar</button>
+            <button class="btn btn-outline" onclick="limparBusca()">Limpar</button>
+          </div>
+          <div id="detalhe" class="detail-box hidden"></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>#</th><th>Título</th><th>Categoria</th><th>Ano</th><th></th></tr></thead>
+              <tbody id="tbody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script>
+    setActiveNav("livros");
+    let editId = null;
+
+    async function carregar(busca) {
+      hideAlert("alert");
+      const path = busca ? `/livros?busca=${encodeURIComponent(busca)}` : "/livros";
+      const rows = await api(path);
+      document.getElementById("tbody").innerHTML = rows.length ? rows.map((r) => `
+        <tr>
+          <td>${r.id_livro}</td><td>${r.titulo}</td><td>${r.categoria}</td><td>${r.ano_publicacao ?? "—"}</td>
+          <td>
+            <button class="btn btn-sm btn-outline" onclick="ver(${r.id_livro})">Ver</button>
+            <button class="btn btn-sm btn-primary" onclick="editar(${r.id_livro})">Editar</button>
+            <button class="btn btn-sm btn-danger" onclick="remover(${r.id_livro})">Excluir</button>
+          </td>
+        </tr>`).join("") : "<tr><td colspan='5'>Nenhuma obra encontrada.</td></tr>";
+    }
+
+    async function buscar() {
+      try { await carregar(document.getElementById("busca").value.trim() || null); }
+      catch (e) { showAlert("alert", e.message); }
+    }
+
+    function limparBusca() {
+      document.getElementById("busca").value = "";
+      carregar().catch((e) => showAlert("alert", e.message));
+    }
+
+    async function ver(id) {
+      const r = await api(`/livros/${id}`);
+      const el = document.getElementById("detalhe");
+      el.textContent = `${r.titulo} · ${r.categoria}${r.ano_publicacao ? " · " + r.ano_publicacao : ""} — ${r.resumo || "Sem resumo."}`;
+      el.classList.remove("hidden");
+    }
+
+    async function editar(id) {
+      const r = await api(`/livros/${id}`);
+      editId = id;
+      document.getElementById("form-title").textContent = "Editar obra";
+      document.getElementById("titulo").value = r.titulo;
+      document.getElementById("resumo").value = r.resumo || "";
+      document.getElementById("ano_publicacao").value = r.ano_publicacao || "";
+      document.getElementById("id_categoria").value = r.id_categoria;
+    }
+
+    function novo() {
+      editId = null;
+      document.getElementById("form-title").textContent = "Cadastrar obra";
+      document.getElementById("form-livro").reset();
+      hideAlert("alert");
+      document.getElementById("detalhe").classList.add("hidden");
+    }
+
+    async function salvar(ev) {
+      ev.preventDefault();
+      hideAlert("alert");
+      const body = {
+        titulo: document.getElementById("titulo").value.trim(),
+        resumo: document.getElementById("resumo").value.trim() || null,
+        ano_publicacao: parseInt(document.getElementById("ano_publicacao").value) || null,
+        id_categoria: parseInt(document.getElementById("id_categoria").value),
+      };
+      try {
+        if (editId) {
+          await api(`/livros/${editId}`, { method: "PUT", body: JSON.stringify(body) });
+          showAlert("alert", "Obra atualizada.", "success");
+        } else {
+          await api("/livros", { method: "POST", body: JSON.stringify(body) });
+          showAlert("alert", "Obra cadastrada.", "success");
+        }
+        novo();
+        await carregar(document.getElementById("busca").value.trim() || null);
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    async function remover(id) {
+      if (!confirm("Excluir esta obra?")) return;
+      try {
+        await api(`/livros/${id}`, { method: "DELETE" });
+        showAlert("alert", "Obra excluída.", "success");
+        await carregar();
+      } catch (e) { showAlert("alert", e.message); }
+    }
+
+    document.getElementById("busca").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); buscar(); }
+    });
+
+    loadCategorias("id_categoria").then(() => carregar()).catch((e) => showAlert("alert", e.message));
+  </script>
+</body>
+</html>
